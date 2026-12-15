@@ -31,6 +31,7 @@ class ewdupcpBackwardsCompatibility {
 	}
 
 	public function run_backwards_compat() {
+		global $wpdb;
 
 		wp_schedule_single_event( time() + 240, 'ewd_upcp_run_backwards_compat' );
 
@@ -41,7 +42,24 @@ class ewdupcpBackwardsCompatibility {
 
 		if ( get_transient( 'ewd-upcp-backwards-compat-running' ) ) { return; }
 
-		set_transient( 'ewd-upcp-backwards-compat-running', true, 120 );
+		$lock = 'upcp_legacy_' . substr( hash( 'sha256', DB_NAME . ':' . $wpdb->prefix ), 0, 48 );
+		if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 0)', $lock ) ) ) {
+			return;
+		}
+		try {
+			wp_cache_delete( 'alloptions', 'options' );
+			wp_cache_delete( 'notoptions', 'options' );
+			wp_cache_delete( 'ewd-upcp-settings', 'options' );
+			wp_cache_delete( 'ewd-upcp-transition-id', 'options' );
+			if ( empty( get_option( 'ewd-upcp-settings' ) ) ) {
+				$this->run_locked_migration();
+			}
+		} finally {
+			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+		}
+	}
+
+	private function run_locked_migration() {
 
 		if ( empty( get_option( 'ewd-upcp-transition-id' ) ) ) {
 
@@ -52,8 +70,9 @@ class ewdupcpBackwardsCompatibility {
 			$this->convert_custom_fields();
 		}
 
-		$this->convert_products();
-		$this->convert_catalogs();
+		if ( ! $this->convert_products() || ! $this->convert_catalogs() ) {
+			return; // Leave the existing retry scheduled and do not record completion.
+		}
 
 		$settings = array(
 			'custom-css' 								=> get_option( 'EWD_UPCP_Custom_CSS' ),
@@ -287,14 +306,13 @@ class ewdupcpBackwardsCompatibility {
 
 		update_option( 'EWD_UPCP_Trial_Happening', get_option( 'UPCP_Trial_Happening' ) );
 		
-		update_option( 'ewd-upcp-settings', $settings );
+		if ( ! update_option( 'ewd-upcp-settings', $settings ) && $settings !== get_option( 'ewd-upcp-settings' ) ) {
+			return;
+		}
 
-		//End the upgrade process
+		// The existing marker is cleared only after all data and settings were saved.
 		delete_option( 'ewd-upcp-transition-id' );
-
-		$timestamp = wp_next_scheduled( 'ewd_upcp_run_backwards_compat' );
-
-		wp_unschedule_event( $timestamp, 'ewd_upcp_run_backwards_compat' );
+		wp_clear_scheduled_hook( 'ewd_upcp_run_backwards_compat' );
 	}
 
 	public function convert_sidebar_items_order() {
@@ -370,7 +388,7 @@ class ewdupcpBackwardsCompatibility {
 				update_term_meta( $new_tag['term_id'], 'old_tag_id', $old_tag->Tag_ID );
 				update_term_meta( $new_tag['term_id'], 'group_id', $old_tag->Tag_Group_ID );
 				update_term_meta( $new_tag['term_id'], 'order', $old_tag->Tag_Sidebar_Order );
-				update_term_meta( $new_tag['term_id'], 'woocommerce_id', $old_tag->Tag_WC_ID );
+				update_term_meta( $new_tag['term_id'], 'woocommerce_id', $old_tag->Tag_WC_ID ?? '' );
 			}
 		}
 
@@ -382,11 +400,11 @@ class ewdupcpBackwardsCompatibility {
 
 		foreach( $old_tag_groups as $old_tag_group ) {
 
-			$new_tag_group = array(
+			$tag_groups[] = array(
 				'id'			=> $old_tag_group->Tag_Group_ID,
 				'name'			=> $old_tag_group->Tag_Group_Name,
 				'description'	=> $old_tag_group->Tag_Group_Description,
-				'display'		=> $old_tag_group->Display_Tag_Group
+				'display'		=> $old_tag_group->Display_Tag_Group ?? ''
 			);
 		}
 
@@ -413,7 +431,7 @@ class ewdupcpBackwardsCompatibility {
 				update_term_meta( $new_category['term_id'], 'old_category_id', $old_category->Category_ID );
 				update_term_meta( $new_category['term_id'], 'image', $old_category->Category_Image );
 				update_term_meta( $new_category['term_id'], 'order', $old_category->Category_Sidebar_Order );
-				update_term_meta( $new_category['term_id'], 'woocommerce_id', $old_category->Category_WC_ID );
+				update_term_meta( $new_category['term_id'], 'woocommerce_id', $old_category->Category_WC_ID ?? '' );
 			}
 		}
 
@@ -429,7 +447,7 @@ class ewdupcpBackwardsCompatibility {
 					array(
 						'key'		=> 'old_category_id',
 						'value'		=> $old_subcategory->Category_ID,
-						'compare'	=> 'LIKE'
+						'compare'	=> '='
 					)
 				),
 				'taxonomy'		=> EWD_UPCP_PRODUCT_CATEGORY_TAXONOMY
@@ -451,7 +469,7 @@ class ewdupcpBackwardsCompatibility {
 				update_term_meta( $new_category['term_id'], 'old_subcategory_id', $old_subcategory->SubCategory_ID );
 				update_term_meta( $new_category['term_id'], 'image', $old_subcategory->SubCategory_Image );
 				update_term_meta( $new_category['term_id'], 'order', $old_subcategory->SubCategory_Sidebar_Order );
-				update_term_meta( $new_category['term_id'], 'woocommerce_id', $old_subcategory->SubCategory_WC_ID );
+				update_term_meta( $new_category['term_id'], 'woocommerce_id', $old_subcategory->SubCategory_WC_ID ?? '' );
 			}
 		}
 	}
@@ -478,7 +496,7 @@ class ewdupcpBackwardsCompatibility {
 				'searchable'			=> $old_field->Field_Searchable == 'Yes' ? true : false,
 				'tabbed_display'		=> $old_field->Field_Display_Tabbed == 'Yes' ? true : false,
 				'comparison_display'	=> $old_field->Field_Display_Comparison == 'Yes' ? true : false,
-				'woocommerce_id'		=> $old_field->Field_WC_ID
+				'woocommerce_id'		=> $old_field->Field_WC_ID ?? ''
 			);
 
 			$new_fields[] = (object) $new_field;
@@ -527,8 +545,6 @@ class ewdupcpBackwardsCompatibility {
 
 			if ( $old_product->Item_ID <= $starting_item_id ) { continue; }
 
-			set_transient( 'ewd-upcp-backwards-compat-running', true, 10 );
-
 			$args = array(
 				'post_date'		=> $old_product->Item_Date_Created,
 				'post_content'	=> ! empty( $old_product->Item_Description ) ? $old_product->Item_Description : '',
@@ -538,22 +554,19 @@ class ewdupcpBackwardsCompatibility {
 				'post_status'	=> 'publish'
 			);
 
-			$post_id = wp_insert_post( $args );
-
-			update_option( 'ewd-upcp-transition-id', $old_product->Item_ID );
+			$post_id = $this->write_legacy_post( $args, 'old_product_id', $old_product->Item_ID );
+			if ( ! $post_id ) {
+				return false;
+			}
 
 			if ( $post_id ) {
 
-				update_post_meta( $post_id, 'old_product_id', $old_product->Item_ID );
 				update_post_meta( $post_id, 'price', $old_product->Item_Price );
 				update_post_meta( $post_id, 'sale_price', $old_product->Item_Sale_Price );
 				update_post_meta( $post_id, 'sale_mode', $old_product->Item_Sale_Mode == 'Yes' ? true : false );
 				update_post_meta( $post_id, 'link', $old_product->Item_Link );
 				update_post_meta( $post_id, 'views', $old_product->Item_Views );
 				update_post_meta( $post_id, 'display', $old_product->Item_Display_Status == 'Show' ? true : false );
-				update_post_meta( $post_id, 'related_products', explode( ',', $old_product->Item_Related_Products ) );
-				update_post_meta( $post_id, 'next_product', substr( $old_product->Item_Next_Previous, 0, strpos( $old_product->Item_Next_Previous, ',' ) ) );
-				update_post_meta( $post_id, 'previous_product', substr( $old_product->Item_Next_Previous, strpos( $old_product->Item_Next_Previous, ',' ) + 1 ) );
 				update_post_meta( $post_id, 'order', $old_product->Item_Category_Product_Order );
 				update_post_meta( $post_id, 'woocommerce_id', $old_product->Item_WC_ID );
 
@@ -676,7 +689,76 @@ class ewdupcpBackwardsCompatibility {
 
 				update_post_meta( $post_id, 'product_videos', $product_videos );
 			}
+
+			$cursor = (int) $old_product->Item_ID;
+			if ( ! update_option( 'ewd-upcp-transition-id', $cursor ) && $cursor !== (int) get_option( 'ewd-upcp-transition-id' ) ) {
+				return false;
+			}
 		}
+		return $this->convert_product_links( $old_products );
+	}
+
+	/** Resolve old IDs only after all product rows have new IDs. This pass can be replayed. */
+	private function convert_product_links( $rows ) {
+		$ids = array();
+		foreach ( $rows as $row ) {
+			$matches = get_posts( array(
+				'post_type'        => EWD_UPCP_PRODUCT_POST_TYPE,
+				'post_status'      => 'publish',
+				'fields'           => 'ids',
+				'posts_per_page'   => 2,
+				'meta_key'         => 'old_product_id',
+				'meta_value'       => $row->Item_ID,
+				'suppress_filters' => true,
+			) );
+			if ( 1 !== count( $matches ) ) {
+				return false;
+			}
+			$ids[ (int) $row->Item_ID ] = (int) $matches[0];
+		}
+		foreach ( $rows as $row ) {
+			$post_id = $ids[ (int) $row->Item_ID ];
+			$related = array();
+			foreach ( explode( ',', $row->Item_Related_Products ) as $legacy_id ) {
+				if ( isset( $ids[ (int) $legacy_id ] ) ) {
+					$related[] = $ids[ (int) $legacy_id ];
+				}
+			}
+			$adjacent = explode( ',', $row->Item_Next_Previous, 2 );
+			$links = array(
+				'related_products' => $related,
+				'next_product'     => (string) ( $ids[ (int) $adjacent[0] ] ?? '' ),
+				'previous_product' => (string) ( $ids[ (int) ( $adjacent[1] ?? 0 ) ] ?? '' ),
+			);
+			foreach ( $links as $key => $value ) {
+				if ( ! update_post_meta( $post_id, $key, $value ) && get_post_meta( $post_id, $key, true ) !== $value ) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/** Reuse an existing mapped post when a previous conversion stopped mid-row. */
+	private function write_legacy_post( $post, $mapping_key, $legacy_id ) {
+		$matches = get_posts( array(
+			'post_type'        => $post['post_type'],
+			'post_status'      => 'any',
+			'fields'           => 'ids',
+			'posts_per_page'   => 2,
+			'meta_key'         => $mapping_key,
+			'meta_value'       => $legacy_id,
+			'suppress_filters' => true,
+		) );
+		if ( count( $matches ) > 1 ) {
+			return false;
+		}
+		if ( $matches ) {
+			return (int) $matches[0];
+		}
+		$post['meta_input'] = array( $mapping_key => (int) $legacy_id );
+		$post_id = wp_insert_post( $post, true );
+		return ! is_wp_error( $post_id ) && $post_id && (int) get_post_meta( $post_id, $mapping_key, true ) === (int) $legacy_id ? $post_id : false;
 	}
 
 	public function convert_catalogs() {
@@ -696,11 +778,13 @@ class ewdupcpBackwardsCompatibility {
 				'post_status'	=> 'publish'
 			);
 
-			$post_id = wp_insert_post( $args );
+			$post_id = $this->write_legacy_post( $args, 'old_catalog_id', $old_catalog->Catalogue_ID );
+			if ( ! $post_id ) {
+				return false;
+			}
 
 			if ( $post_id ) { 
 
-				update_post_meta( $post_id, 'old_catalog_id', $old_catalog->Catalogue_ID );
 				update_post_meta( $post_id, 'layout', $old_catalog->Catalogue_Layout_Format );
 				update_post_meta( $post_id, 'custom_css', $old_catalog->Catalogue_Custom_CSS );
 				update_post_meta( $post_id, 'item_count', $old_catalog->Catalogue_Item_Count );
@@ -727,7 +811,10 @@ class ewdupcpBackwardsCompatibility {
 
 						$query = new WP_Query( $args );
 
-						$product_post = $query->posts[0];
+						$product_post = $query->posts[0] ?? null;
+						if ( ! $product_post ) {
+							return false;
+						}
 
 						if ( ! empty( $product_post->ID ) ) {
 
@@ -750,7 +837,11 @@ class ewdupcpBackwardsCompatibility {
 							)
 						);
 
-						$category = get_terms( $args )[0];
+						$terms = get_terms( $args );
+						if ( is_wp_error( $terms ) || 1 !== count( $terms ) ) {
+							return false;
+						}
+						$category = reset( $terms );
 
 						$catalog_item = (object) array(
 							'type'	=> 'category',
@@ -761,9 +852,12 @@ class ewdupcpBackwardsCompatibility {
 					$catalog_items[] = $catalog_item;
 				}
 
-				update_post_meta( $post_id, 'items', $catalog_items );
+				if ( ! update_post_meta( $post_id, 'items', $catalog_items ) && serialize( get_post_meta( $post_id, 'items', true ) ) !== serialize( $catalog_items ) ) {
+					return false;
+				}
 			}
 		}
+		return true;
 	}
 
 	public function convert_product_search_options() {

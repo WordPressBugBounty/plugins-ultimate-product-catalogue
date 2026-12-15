@@ -94,6 +94,7 @@ class ewdupcpViewCatalog extends ewdupcpView {
 
 	// Used to display a single product
 	public $selected_product_id;
+	public $responsive_layout = array();
 
 	// Pointers
 	public $taxonomy_type;
@@ -1836,6 +1837,19 @@ class ewdupcpViewCatalog extends ewdupcpView {
 		return apply_filters( 'ewd_upcp_catalog_classes', $classes, $this );
 	}
 
+	/** Convert the validated block attributes to instance-scoped CSS custom properties. */
+	public function get_responsive_style() {
+		$rules = array();
+		foreach ( array( 'Desktop', 'Tablet', 'Phone' ) as $device ) {
+			foreach ( array( 'columns', 'gap' ) as $control ) {
+				if ( isset( $this->responsive_layout[ $control . $device ] ) ) {
+					$rules[] = '--ewd-upcp-' . $control . '-' . strtolower( $device ) . ':' . (int) $this->responsive_layout[ $control . $device ] . ( 'gap' === $control ? 'px' : '' );
+				}
+			}
+		}
+		return implode( ';', $rules );
+	}
+
 	/**
 	 * Get the initial css classes for a specific view
 	 * @since 5.0.0
@@ -1863,6 +1877,14 @@ class ewdupcpViewCatalog extends ewdupcpView {
 
 		$classes[] = 'ewd-upcp-thumbnail-' . $ewd_upcp_controller->settings->get_setting( 'styling-number-of-columns' ) . '-columns';
 
+		if ( 'thumbnail' === $view ) {
+			foreach ( array( 'Desktop', 'Tablet', 'Phone' ) as $device ) {
+				if ( isset( $this->responsive_layout[ 'columns' . $device ] ) || isset( $this->responsive_layout[ 'gap' . $device ] ) ) {
+					$classes[] = 'ewd-upcp-responsive-' . strtolower( $device );
+				}
+			}
+		}
+
 		return apply_filters( 'ewd_upcp_classes_' . $view, $classes, $this );
 	}
 
@@ -1878,15 +1900,8 @@ class ewdupcpViewCatalog extends ewdupcpView {
 		$post_data    = wp_unslash( $_POST );
 		$request_keys = array_change_key_case( $raw_get, CASE_LOWER );
 
-		if ( ! empty( $request_keys['singleproduct'] ) && is_scalar( $request_keys['singleproduct'] ) ) {
-			$this->selected_product_id = intval( $request_keys['singleproduct'] ); }
-		$query_product = get_query_var( 'single_product' );
-		if ( is_scalar( $query_product ) && '' !== trim( (string) $query_product ) ) {
-
-			$post = get_page_by_path( sanitize_text_field( trim( (string) $query_product, '/? ' ) ), OBJECT, EWD_UPCP_PRODUCT_POST_TYPE );
-
-			$this->selected_product_id = ! empty( $post ) ? $post->ID : false;
-		}
+		$product                   = ewd_upcp_routed_product( true );
+		$this->selected_product_id = $product ? $product->ID : false;
 
 		if ( $this->can_compare() && ! empty( $post_data['comparison_products'] ) ) {
 

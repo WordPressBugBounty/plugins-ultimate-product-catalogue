@@ -8,6 +8,23 @@ var el = wp.element.createElement,
 	ewdUpcpBlocks = ewd_upcp_blocks,
 	existingCatalogs = ewdUpcpBlocks.catalogOptions;
 
+function ewdUpcpResponsiveSelect( props, key, label, first, last, step, pixels ) {
+	var options = [ { value: '', label: Localize( 'Use catalog default', 'ultimate-product-catalogue' ) } ];
+	for ( var value = first; value <= last; value += step ) {
+		options.push( { value: String( value ), label: String( value ) + ( pixels ? ' px' : '' ) } );
+	}
+	return el( SelectControl, {
+		label: label,
+		value: Number.isInteger( props.attributes[ key ] ) ? String( props.attributes[ key ] ) : '',
+		options: options,
+		onChange: function( selected ) {
+			var update = {};
+			update[ key ] = selected === '' ? undefined : Number( selected );
+			props.setAttributes( update );
+		}
+	} );
+}
+
 registerBlockType( 'ultimate-product-catalogue/ewd-upcp-display-catalog-block', {
 	title: Localize( 'Display Product Catalog', 'ultimate-product-catalogue' ),
 	icon: 'feedback',
@@ -17,6 +34,12 @@ registerBlockType( 'ultimate-product-catalogue/ewd-upcp-display-catalog-block', 
 		sidebar: { type: 'string' },
 		starting_layout: { type: 'string' },
 		excluded_layouts: { type: 'string' },
+		columnsDesktop: { type: 'integer' },
+		columnsTablet: { type: 'integer' },
+		columnsPhone: { type: 'integer' },
+		gapDesktop: { type: 'integer' },
+		gapTablet: { type: 'integer' },
+		gapPhone: { type: 'integer' },
 	},
 
 	edit: function( props ) {
@@ -45,7 +68,19 @@ registerBlockType( 'ultimate-product-catalogue/ewd-upcp-display-catalog-block', 
 					label: Localize( 'Excluded Layouts (e.g. "List" or "Thumbnail,List")', 'ultimate-product-catalogue' ),
 					value: props.attributes.excluded_layouts,
 					onChange: ( value ) => { props.setAttributes( { excluded_layouts: value } ); },
-				} )
+				} ),
+				el( wp.components.PanelBody, {
+					title: Localize( 'Responsive thumbnail layout', 'ultimate-product-catalogue' ),
+					initialOpen: false
+				},
+					el( 'p', {}, Localize( 'Settings apply to this block’s thumbnail view, based on the available space for cards. Choose the catalog default to reset an individual setting.', 'ultimate-product-catalogue' ) ),
+					ewdUpcpResponsiveSelect( props, 'columnsDesktop', Localize( 'Desktop columns', 'ultimate-product-catalogue' ), 1, 6, 1, false ),
+					ewdUpcpResponsiveSelect( props, 'gapDesktop', Localize( 'Desktop card spacing', 'ultimate-product-catalogue' ), 0, 48, 4, true ),
+					ewdUpcpResponsiveSelect( props, 'columnsTablet', Localize( 'Tablet columns', 'ultimate-product-catalogue' ), 1, 4, 1, false ),
+					ewdUpcpResponsiveSelect( props, 'gapTablet', Localize( 'Tablet card spacing', 'ultimate-product-catalogue' ), 0, 48, 4, true ),
+					ewdUpcpResponsiveSelect( props, 'columnsPhone', Localize( 'Phone columns', 'ultimate-product-catalogue' ), 1, 2, 1, false ),
+					ewdUpcpResponsiveSelect( props, 'gapPhone', Localize( 'Phone card spacing', 'ultimate-product-catalogue' ), 0, 48, 4, true )
+				)
 			),
 		);
 		returnString.push( el( ServerSideRender, { 

@@ -16,7 +16,8 @@
 
 	<?php $this->maybe_print_sidebar(); ?>
 
-	<div class='ewd-upcp-catalog-display'>
+	<?php $responsive_style = $this->get_responsive_style(); ?>
+	<div class='ewd-upcp-catalog-display<?php echo $responsive_style ? ' ewd-upcp-responsive-display' : ''; ?>'<?php if ( $responsive_style ) { echo ' style="' . esc_attr( $responsive_style ) . '"'; } ?>>
 
 		<div class='ewd-upcp-catalog-update-status' role='status' aria-live='polite' aria-atomic='true'></div>
 

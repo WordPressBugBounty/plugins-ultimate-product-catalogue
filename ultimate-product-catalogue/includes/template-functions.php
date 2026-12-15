@@ -5,6 +5,11 @@
  * @since 5.0.0
  */
 function ewd_upcp_catalog_shortcode( $atts ) {
+	return ewd_upcp_render_catalog( $atts );
+}
+
+/** Shared renderer for shortcodes and the block, with block-only layout overrides. */
+function ewd_upcp_render_catalog( $atts, $responsive_layout = array() ) {
 	global $ewd_upcp_controller;
 
 	// Define shortcode attributes
@@ -39,6 +44,7 @@ function ewd_upcp_catalog_shortcode( $atts ) {
 	ewd_upcp_load_view_files();
 
 	$catalog = new ewdupcpViewCatalog( $args );
+	$catalog->responsive_layout = $responsive_layout;
 
 	$catalog->set_request_parameters();
 
@@ -48,6 +54,33 @@ function ewd_upcp_catalog_shortcode( $atts ) {
 }
 add_shortcode( 'product-catalog', 'ewd_upcp_catalog_shortcode' );
 add_shortcode( 'product-catalogue', 'ewd_upcp_catalog_shortcode' ); // for backwards compatibility
+
+/** Resolve a visible UPCP detail target. Metadata uses only public targets. */
+function ewd_upcp_routed_product( $allow_unpublished = false ) {
+	$slug = get_query_var( 'single_product' );
+	if ( is_scalar( $slug ) && '' !== trim( (string) $slug ) ) {
+		$product = get_page_by_path( sanitize_title( trim( (string) $slug, '/? ' ) ), OBJECT, EWD_UPCP_PRODUCT_POST_TYPE );
+	} else {
+		$query = array_change_key_case( wp_unslash( $_GET ), CASE_LOWER );
+		$id    = $query['singleproduct'] ?? '';
+		if ( ! is_scalar( $id ) || ! ctype_digit( (string) $id ) || (int) $id < 1 ) {
+			return null;
+		}
+		$product = get_post( (int) $id );
+	}
+	if ( ! $product instanceof WP_Post || EWD_UPCP_PRODUCT_POST_TYPE !== $product->post_type || post_password_required( $product )
+		|| ( ! $allow_unpublished && ! empty( $product->post_password ) ) ) {
+		return null;
+	}
+	if ( 'publish' === $product->post_status ) {
+		return $product;
+	}
+	if ( $allow_unpublished && in_array( $product->post_status, array( 'private', 'draft', 'pending', 'future' ), true )
+		&& current_user_can( 'edit_post', $product->ID ) ) {
+		return $product;
+	}
+	return null;
+}
 
 /**
  * Create a shortcode to display one or more minimal product thumbnails

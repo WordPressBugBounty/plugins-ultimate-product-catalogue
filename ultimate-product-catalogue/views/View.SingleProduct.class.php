@@ -885,6 +885,10 @@ class ewdupcpViewSingleProduct extends ewdupcpViewProduct {
 	public function add_schema_data() {
 		global $ewd_upcp_controller;
 
+		if ( ! $this->product->post instanceof WP_Post || 'publish' !== $this->product->post->post_status || ! empty( $this->product->post->post_password ) ) {
+			return;
+		}
+
 		$schema_object = array(
 			'@context'			=> 'https://schema.org',
 	    	'@type' 			=> 'Product',
@@ -893,11 +897,17 @@ class ewdupcpViewSingleProduct extends ewdupcpViewProduct {
 	    	'url'				=> $this->details_link,
 	    );
 
-		if ( $ewd_upcp_controller->settings->is_price_visible( 'single' ) ) {
+		// A visible catalog price is not evidence that this site offers checkout.
+		$checkout = $ewd_upcp_controller->settings->is_price_visible( 'single' )
+			&& $ewd_upcp_controller->settings->get_setting( 'woocommerce-checkout' )
+			&& $ewd_upcp_controller->settings->get_setting( 'woocommerce-sync' )
+			? $ewd_upcp_controller->woocommerce->get_checkout_product( $this->product->id )
+			: false;
+		if ( $checkout ) {
 			$schema_object['offers'] = array(
 				'@type'         => 'Offer',
-				'price'         => $this->product->current_price,
-				'priceCurrency' => apply_filters( 'ewd_upcp_currency', 'USD' ),
+				'price'         => $checkout->get_price(),
+				'priceCurrency' => apply_filters( 'ewd_upcp_currency', get_woocommerce_currency() ),
 				'url'           => $this->details_link,
 			);
 		}

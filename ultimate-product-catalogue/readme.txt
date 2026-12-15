@@ -1,8 +1,8 @@
 === Ultimate Product Catalog ===
 Contributors: Rustaurius
 Tags: catalog, product catalog, product, catalogue, woocommerce catalog
-Tested up to: 7.1
-Stable tag: 5.6.1
+Tested up to: 7.2
+Stable tag: 5.7.0
 Requires at least: 6.0
 Requires PHP: 7.4
 License: GPLv3
@@ -227,17 +227,19 @@ For more info about the premium version, please see here: https://doc.etoilewebd
 
 == Changelog ==
 
-= 5.6.1 (2026-11-25) =
-- Update for premium helper compatibility.
-
-= 5.6.0 (2026-11-24) =
-- **If you are using the premium version, please make sure to also update the EWD Premium Helper plugin to version 0.3.1 at the same time.**
-- Several updates have been made to separate and streamline the functionality of the premium version via the EWD Premium Helper plugin.
-- Added XLSX as an export option.
+= 5.7.0 (2026-12-14) =
+- **If you are using the premium version, please make sure to also update the EWD Premium Helper plugin to version 0.4.0 at the same time.**
+- Added responsive layout controls to the Display Product Catalog block, allowing thumbnail columns and spacing to be customized independently for desktop, tablet and mobile.
+- Fixed an issue where draft or private product details could be accessed by visitors.
+- Improved handling of links to products that no longer exist.
+- Improved product structured data to only include purchase offers when a valid checkout option is available.
+- Improved Yoast SEO integration, including product titles, descriptions and canonical URLs across different catalog display methods and URL structures.
+- Improved the reliability of upgrades from older plugin versions, allowing interrupted product and catalog updates to resume without duplicating data.
+- Improved error handling for missing or damaged spreadsheet files.
 
 [See changelog for all versions](https://www.etoilewebdesign.com/changelogs/ultimate-product-catalogue.txt).
 
 == Upgrade Notice ==
 
-= 5.6.0 =
-Several updates have been made to separate and streamline the functionality of the premium version via the EWD Premium Helper plugin. If you are using the premium version, please make sure to also update the EWD Premium Helper plugin to version 0.3.1 at the same time.
+= 5.7.0 =
+This is a significant update. We advise testing on a staging or development site before updating on your live/production site. If you are using the premium version, please make sure to also update the EWD Premium Helper plugin to version 0.4.0 at the same time.

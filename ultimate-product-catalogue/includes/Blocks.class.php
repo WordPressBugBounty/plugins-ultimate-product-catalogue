@@ -41,8 +41,12 @@ class ewdupcpBlocks {
 					'type' => 'string',
 				),
 			),
-			'render_callback' 	=> 'ewd_upcp_catalog_shortcode',
+			'render_callback' 	=> array( $this, 'render_catalog_block' ),
+			'style'             => 'ewd-upcp-css',
 		);
+		foreach ( self::responsive_attribute_limits() as $attribute => $limits ) {
+			$args['attributes'][ $attribute ] = array( 'type' => 'integer' );
+		}
 
 		register_block_type( 'ultimate-product-catalogue/ewd-upcp-display-catalog-block', $args );
 
@@ -150,7 +154,34 @@ class ewdupcpBlocks {
 
 		register_block_type( 'ultimate-product-catalogue/ewd-upcp-search-block', $args );
 
-		add_action( 'current_screen', array( $this, 'localize_data' ) );
+		add_action( 'enqueue_block_editor_assets', array( $this, 'localize_data' ) );
+	}
+
+	/** Limits for opt-in thumbnail layout controls. No attribute has a saved default. */
+	private static function responsive_attribute_limits() {
+		return array(
+			'columnsDesktop' => array( 1, 6, 1 ),
+			'columnsTablet'  => array( 1, 4, 1 ),
+			'columnsPhone'   => array( 1, 2, 1 ),
+			'gapDesktop'     => array( 0, 48, 4 ),
+			'gapTablet'      => array( 0, 48, 4 ),
+			'gapPhone'       => array( 0, 48, 4 ),
+		);
+	}
+
+	public static function normalize_responsive_layout( $attributes ) {
+		$layout = array();
+		foreach ( self::responsive_attribute_limits() as $key => list( $min, $max, $step ) ) {
+			$value = $attributes[ $key ] ?? null;
+			if ( is_int( $value ) && $value >= $min && $value <= $max && 0 === ( $value - $min ) % $step ) {
+				$layout[ $key ] = $value;
+			}
+		}
+		return $layout;
+	}
+
+	public function render_catalog_block( $attributes ) {
+		return ewd_upcp_render_catalog( $attributes, self::normalize_responsive_layout( $attributes ) );
 	}
 
 	/**
@@ -159,29 +190,23 @@ class ewdupcpBlocks {
 	 */
 	public function localize_data() {
 
-		$screen = get_current_screen();
-
-		if ( ! $screen->is_block_editor and $screen->id != 'widgets' ) { return; }
-
 		wp_enqueue_style( 'ewd-upcp-css' );
 		wp_enqueue_style( 'ewd-upcp-blocks-css' );
 		wp_enqueue_script( 'ewd-upcp-blocks-js' );
 
-		$catalogs = new WP_Query( array(
+		$catalogs = get_posts( array(
 			'post_type' => EWD_UPCP_CATALOG_POST_TYPE,
 			'posts_per_page' => 1000,
 			'post_status' => 'publish',
 		) );
 
-		$catalog_options = array( array( 'value' => 0, 'label' => '' ) );
-		while ( $catalogs->have_posts() ) {
-			$catalogs->the_post();
+		$catalog_options = array( array( 'value' => '', 'label' => '' ) );
+		foreach ( $catalogs as $catalog ) {
 			$catalog_options[] = array(
-				'value' => get_the_ID(),
-				'label' => get_the_title(),
+				'value' => (string) $catalog->ID,
+				'label' => get_the_title( $catalog ),
 			);
 		}
-		wp_reset_postdata();
 
 		wp_add_inline_script(
 			'ewd-upcp-blocks-js',
@@ -215,9 +240,9 @@ class ewdupcpBlocks {
 	 */
 	public function enqueue_assets() {
 
-		wp_register_style( 'ewd-upcp-css', EWD_UPCP_PLUGIN_URL . '/assets/css/ewd-upcp.css', EWD_UPCP_VERSION );
+		wp_register_style( 'ewd-upcp-css', EWD_UPCP_PLUGIN_URL . '/assets/css/ewd-upcp.css', array(), EWD_UPCP_VERSION );
 		wp_register_style( 'ewd-upcp-blocks-css', EWD_UPCP_PLUGIN_URL . '/assets/css/ewd-upcp-blocks.css', array( 'wp-edit-blocks' ), EWD_UPCP_VERSION );
-		wp_register_script( 'ewd-upcp-blocks-js', EWD_UPCP_PLUGIN_URL . '/assets/js/ewd-upcp-blocks.js', array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-editor', 'wp-server-side-render' ), EWD_UPCP_VERSION );
+		wp_register_script( 'ewd-upcp-blocks-js', EWD_UPCP_PLUGIN_URL . '/assets/js/ewd-upcp-blocks.js', array( 'wp-blocks', 'wp-element', 'wp-components', 'wp-editor', 'wp-server-side-render', 'wp-i18n' ), EWD_UPCP_VERSION, true );
 	}
 }
 }
